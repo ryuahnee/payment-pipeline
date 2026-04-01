@@ -2,8 +2,9 @@ package com.pipeline.domain;
 
 import java.time.LocalDateTime;
 
+
 /**
- *  Kafka에 메시지 전송
+ * 결제 이벤트 데이터 클래스
  */
 public class PaymentEvent {
 

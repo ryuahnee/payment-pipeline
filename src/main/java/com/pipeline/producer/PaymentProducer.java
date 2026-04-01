@@ -13,7 +13,7 @@ import java.util.UUID;
 import java.util.random.RandomGenerator;
 
 /**
- * 결제 이벤트 데이터 클래스
+ * Kafka에 메시지 전송
  */
 public class PaymentProducer {
 
