@@ -14,6 +14,9 @@ public class PaymentEvent {
     private String status;         // SUCCESS / FAIL
     private LocalDateTime eventTime; // 결제 시각
 
+    public PaymentEvent() {
+    }
+
     public PaymentEvent(String paymentId, String userId, long amount, String status) {
         this.paymentId = paymentId;
         this.userId = userId;
