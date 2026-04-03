@@ -12,6 +12,8 @@ repositories {
 dependencies {
     // Kafka Client
     implementation 'org.apache.kafka:kafka-clients:3.7.0'
+    // Kafka 가공/집계를 도와줌
+    implementation 'org.apache.kafka:kafka-streams:3.7.0'
 
     // JSON 직렬화
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.17.0'
