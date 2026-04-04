@@ -58,7 +58,9 @@ public class PaymentProducer {
                 producer.send(record, (metadata, exception) -> {
                     if (exception == null) {
                         System.out.println("전송 성공 ✅ | offset: " + metadata.offset()
-                                + " | " + event.getStatus());
+                                + " | " + event.getUserId()
+                                + " | " + event.getStatus()
+                        );
                     } else {
                         System.out.println("전송 실패 ❌ | " + exception.getMessage());
                     }
