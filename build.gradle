@@ -23,6 +23,12 @@ dependencies {
 
     // 로깅
     implementation 'org.slf4j:slf4j-simple:2.0.12'
+
+    // PostgreSQL 드라이버
+    implementation 'org.postgresql:postgresql:42.7.3'
+
+    // Connection Pool (DB 연결 효율적으로 관리)
+    implementation 'com.zaxxer:HikariCP:5.1.0'
 }
 
 test {

@@ -1,4 +1,77 @@
 package com.pipeline.db;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+
 public class DatabaseManager {
+
+    private static Logger log = LoggerFactory.getLogger(DatabaseManager.class);
+
+
+    private static final HikariDataSource dataSource;
+
+    static {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl("jdbc:postgresql://localhost:5432/payment");
+        config.setUsername("admin");
+        config.setPassword("admin1234");
+
+        config.setMaximumPoolSize(10);
+        config.setMinimumIdle(2);
+        config.setPoolName("PaymentPool");
+
+        dataSource = new HikariDataSource(config);
+        log.info("DB 연결 풀 초기화 완료");
+    }
+
+    public static void savePaymentStat(
+            String paymentId,
+            String userId,
+            long amount,
+            String status,
+            boolean processed) {
+
+        // ON CONFLICT DO NOTHING = 중복 paymentId 들어오면 무시 (멱등성!)
+        String sql = """
+                INSERT INTO payment_stats
+                    (payment_id, user_id, amount, status, processed)
+                VALUES
+                    (?, ?, ?, ?, ?)
+                ON CONFLICT (payment_id) DO NOTHING
+                """;
+
+        try(Connection conn = dataSource.getConnection();
+            PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            stmt.setString(1,paymentId);
+            stmt.setString(2,userId);
+            stmt.setLong(3,amount);
+            stmt.setString(4,status);
+            stmt.setBoolean(5,processed);
+
+            int rows = stmt.executeUpdate();
+
+            if(rows > 0){
+                log.info("DB 저장 ✅ | " + paymentId + " | " + status);
+            }else {
+                log.error("DB중복 무시 | " + paymentId);
+            }
+
+        } catch (SQLException e){
+            log.error("DB 저장실패 ❌ | " + e.getMessage());
+        }
+    }
+
+    public static void close(){
+        if(dataSource != null){
+            dataSource.close();
+            log.info("DB연결 풀 종료");
+        }
+    }
 }
