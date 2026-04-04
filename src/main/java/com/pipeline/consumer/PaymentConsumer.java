@@ -1,8 +1,10 @@
 package com.pipeline.consumer;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.pipeline.db.DatabaseManager;
 import com.pipeline.domain.PaymentEvent;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -15,7 +17,7 @@ import java.util.Properties;
 
 public class PaymentConsumer {
 
-    private static final String TOPIC = "payment-events";
+    private static final String TOPIC = "payment-stats";
     private static final String BOOTSTRAP_SERVERS = "localhost:9092";
     private static final String GROUP_ID = "payment-consumer-group";
 
@@ -42,12 +44,8 @@ public class PaymentConsumer {
             // 토픽 구독
             consumer.subscribe(List.of(TOPIC));
 
-            System.out.println("Consumer 시작! 메시지 대기중...");
+            System.out.println("Consumer 시작! payment-stats → PostgreSQL");
 
-            int totalCount = 0;
-            long totalAmount = 0L;
-            int successCount = 0;
-            int failCount = 0;
 
             while (true) {
                 // Kafka에서 메시지 가져오기
@@ -59,31 +57,31 @@ public class PaymentConsumer {
                 }
 
                 for (ConsumerRecord<String, String> record : records) {
-                    // JSON → PaymentEvent 변환
-                    PaymentEvent event = mapper.readValue(record.value(), PaymentEvent.class);
+                    // JSON 파싱
+                    JsonNode event = mapper.readTree(record.value());
 
-                    totalCount++;
-                    totalAmount += event.getAmount();
+                    String paymentId = event.get("paymentId").asText();
+                    String userId    = event.get("userId").asText();
+                    long   amount    = event.get("amount").asLong();
+                    String status    = event.get("status").asText();
+                    boolean processed = event.get("processed").asBoolean();
 
-                    if ("SUCCESS".equals(event.getStatus())) {
-                        successCount++;
-                    } else {
-                        failCount++;
-                    }
+                    //DB 저장
+                    DatabaseManager.savePaymentStat(
+                            paymentId,
+                            userId,
+                            amount,
+                            status,
+                            processed
+                    );
 
-                    System.out.println("수신 ✅ | offset: " + record.offset()
-                            + " | userId: " + event.getUserId()
-                            + " | amount: " + event.getAmount()
-                            + " | status: " + event.getStatus());
                 }
 
-                // 집계 출력
-                System.out.println("─────────────────────────────────");
-                System.out.println("총 건수: " + totalCount);
-                System.out.println("성공: " + successCount + " | 실패: " + failCount);
-                System.out.println("총 결제금액: " + totalAmount + "원");
-                System.out.println("─────────────────────────────────");
+                consumer.commitSync();
             }
+        }finally {
+            // 앱 종료 시 DB 연결 풀 닫기
+            DatabaseManager.close();
         }
     }
 }
