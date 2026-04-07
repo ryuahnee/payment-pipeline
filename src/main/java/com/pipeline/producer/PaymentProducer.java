@@ -39,11 +39,19 @@ public class PaymentProducer {
             RandomGenerator random = RandomGenerator.getDefault();
             String[] statuses = {"SUCCESS", "FAIL"};
 
+            // 가맹점 등급 설정
+            String[] merchants = {
+                    "SMALL-001",   // 소형 가맹점
+                    "MEDIUM-001",  // 중형 가맹점
+                    "LARGE-001"    // 대형 가맹점
+            };
+
             for (int i = 0; i < 10; i++) {
                 // 결제 이벤트 생성
                 PaymentEvent event = new PaymentEvent(
                         UUID.randomUUID().toString(),
                         "user-" + random.nextInt(100),
+                        merchants[random.nextInt(3)],
                         random.nextLong(1000, 100000),
                         statuses[random.nextInt(2)]
                 );
