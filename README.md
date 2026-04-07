@@ -8,22 +8,21 @@ PostgreSQL에 저장 후 Metabase로 시각화합니다.
 ## 아키텍처
 ```
 [PaymentProducer]
-결제 이벤트 생성 (Java)
-↓
+ 결제 이벤트 생성 (Java)
+        ↓
 [payment-events 토픽]
-↓
-[PaymentStreams]       [SettlementStreams]
-실시간 데이터 가공            가맹점별 수수료 계산
-↓                            ↓
-[payment-stats 토픽]    [payment-settlement 토픽]
-↓                            ↓
-[PaymentConsumer]      [SettlementConsumer]
-메시지 수신 및 저장            정산 데이터 저장
-↓                            ↓
-[PostgreSQL]
-결제/정산 데이터 적재
-↓
-[Metabase 대시보드] 📊
+        ↓
+[PaymentStreams]    [SettlementStreams]     [FraudDetectionStreams]
+ 실시간 데이터 가공      가맹점별 수수료 계산          1분 내 3회 이상 결제 감지
+        ↓                      ↓                       ↓
+[payment-stats]    [payment-settlement]         [fraud-alerts]
+        ↓                      ↓                       ↓
+[PaymentConsumer]  [SettlementConsumer]       [FraudAlertConsumer]
+        ↓                      ↓                       ↓
+                        [PostgreSQL]
+                   결제 / 정산 / 이상거래 데이터 적재
+                              ↓
+                   [Metabase 대시보드] 📊
 ```
 
 ## 기술 스택
@@ -67,29 +66,37 @@ PostgreSQL에 저장 후 Metabase로 시각화합니다.
 - 수동 offset commit으로 메시지 유실 방지
 - DatabaseManager를 통해 PostgreSQL payment_settlement 테이블에 저장
 
-### 6. 멱등성 처리
+### 6. FraudAlertConsumer
+- fraud-alerts 토픽 구독 및 메시지 수신
+- 수동 offset commit으로 메시지 유실 방지
+- epoch milliseconds → LocalDateTime 변환 후 PostgreSQL fraud_alerts 테이블에 저장
+
+### 7. 멱등성 처리
 - Producer: Kafka 기본 멱등성 설정 활용 (enable.idempotence=true)
 - Consumer: 수동 offset commit으로 중복 처리 방지
 - DB: ON CONFLICT DO NOTHING + paymentId UNIQUE 제약으로 중복 저장 방지
+
 
 ## 프로젝트 구조
 ```
 payment-pipeline/
 ├── infra/
-│   └── docker-compose.yml          # Kafka, PostgreSQL, Metabase
+│   └── docker-compose.yml            # Kafka, PostgreSQL, Metabase
 └── src/main/java/com/pipeline/
-├── domain/
-│   └── PaymentEvent.java        # 결제 이벤트 모델
-├── producer/
-│   └── PaymentProducer.java     # Kafka Producer
-├── streams/
-│   ├── PaymentStreams.java      # 결제 데이터 가공 Streams
-│   └── SettlementStreams.java   # 정산 데이터 계산 Streams
-├── consumer/
-│   ├── PaymentConsumer.java     # 결제 데이터 Consumer
-│   └── SettlementConsumer.java  # 정산 데이터 Consumer
-└── db/
-└── DatabaseManager.java    # PostgreSQL 연동 (HikariCP)
+    ├── domain/
+    │   └── PaymentEvent.java          # 결제 이벤트 모델
+    ├── producer/
+    │   └── PaymentProducer.java       # Kafka Producer
+    ├── streams/
+    │   ├── PaymentStreams.java        # 결제 데이터 가공 Streams
+    │   ├── SettlementStreams.java     # 정산 데이터 계산 Streams
+    │   └── FraudDetectionStreams.java # 이상거래 탐지 Streams (FDS)
+    ├── consumer/
+    │   ├── PaymentConsumer.java       # 결제 데이터 Consumer
+    │   ├── SettlementConsumer.java    # 정산 데이터 Consumer
+    │   └── FraudAlertConsumer.java   # 이상거래 알림 Consumer
+    └── db/
+        └── DatabaseManager.java      # PostgreSQL 연동 (HikariCP)
 ```
 
 ## 실행 방법
@@ -100,17 +107,27 @@ cd infra
 docker compose up -d
 ```
 
-### 2. 실행 순서
+### 2. Kafka 토픽 생성
 ```
-1. PaymentStreams     실행 (결제 데이터 가공 대기)
-2. SettlementStreams  실행 (정산 계산 대기)
-3. PaymentConsumer   실행 (결제 DB 저장 대기)
-4. SettlementConsumer 실행 (정산 DB 저장 대기)
-5. PaymentProducer   실행 (이벤트 발행)
-
+docker exec -it kafka kafka-topics --create --topic payment-events --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
+docker exec -it kafka kafka-topics --create --topic payment-stats --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
+docker exec -it kafka kafka-topics --create --topic payment-settlement --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
+docker exec -it kafka kafka-topics --create --topic fraud-alerts --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
 ```
 
-### 3. 대시보드 확인
+
+### 3. 실행 순서
+```
+1. FraudDetectionStreams  실행 (이상거래 탐지 대기)
+2. PaymentStreams         실행 (결제 데이터 가공 대기)
+3. SettlementStreams      실행 (정산 계산 대기)
+4. FraudAlertConsumer    실행 (이상거래 DB 저장 대기)
+5. PaymentConsumer       실행 (결제 DB 저장 대기)
+6. SettlementConsumer    실행 (정산 DB 저장 대기)
+7. PaymentProducer       실행 (이벤트 발행)
+```
+
+### 4. 대시보드 확인
 ```
 http://localhost:3000
 ```
@@ -143,6 +160,19 @@ CREATE TABLE payment_settlement (
     settled_amount  BIGINT,
     status          VARCHAR(10),
     settled_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+### fraud_alerts (이상거래 탐지)
+```sql
+CREATE TABLE fraud_alerts (
+    id           SERIAL PRIMARY KEY,
+    user_id      VARCHAR(50),
+    window_start TIMESTAMP,
+    window_end   TIMESTAMP,
+    count        BIGINT,
+    total_amount BIGINT,
+    detected_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 ```
 
