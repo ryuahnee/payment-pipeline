@@ -68,6 +68,52 @@ public class DatabaseManager {
         }
     }
 
+    public static void saveSettlement(
+            String paymentId,
+            String userId,
+            String merchantId,
+            long paymentAmount,
+            double feeRate,
+            long feeAmount,
+            long settledAmount,
+            String status) {
+
+        // ON CONFLICT DO NOTHING = 중복 paymentId 들어오면 무시 (멱등성!)
+        String sql = """
+            INSERT INTO payment_settlement
+                (payment_id, user_id, merchant_id,
+                 payment_amount, fee_rate, fee_amount,
+                 settled_amount, status)
+            VALUES
+                (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (payment_id) DO NOTHING
+            """;
+
+        try(Connection conn = dataSource.getConnection();
+            PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            stmt.setString(1, paymentId);
+            stmt.setString(2, userId);
+            stmt.setString(3, merchantId);
+            stmt.setLong(4, paymentAmount);
+            stmt.setDouble(5, feeRate);
+            stmt.setLong(6, feeAmount);
+            stmt.setLong(7, settledAmount);
+            stmt.setString(8, status);
+
+            int rows = stmt.executeUpdate();
+
+            if(rows > 0){
+                log.info("DB 정산데이터 저장 ✅ | " + paymentId + " | " + status);
+            }else {
+                log.error("DB중복 무시 | " + paymentId);
+            }
+
+        } catch (SQLException e){
+            log.error("DB 정산데이터 저장실패 ❌ | " + e.getMessage());
+        }
+    }
+
     public static void close(){
         if(dataSource != null){
             dataSource.close();
