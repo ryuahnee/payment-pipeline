@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
 
 public class DatabaseManager {
 
@@ -114,10 +115,48 @@ public class DatabaseManager {
         }
     }
 
+    // ─────────────────────────────────────
+// 5. 이상거래 알림 저장
+// ─────────────────────────────────────
+    public static void saveFraudAlert(
+            String userId,
+            LocalDateTime windowStart,
+            LocalDateTime windowEnd,
+            long count,
+            long totalAmount) {
+
+        String sql = """
+            INSERT INTO fraud_alerts
+                (user_id, window_start, window_end, count, total_amount)
+            VALUES
+                (?, ?, ?, ?, ?)
+            """;
+
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            stmt.setString(1, userId);
+            stmt.setTimestamp(2, java.sql.Timestamp.valueOf(windowStart));
+            stmt.setTimestamp(3, java.sql.Timestamp.valueOf(windowEnd));
+            stmt.setLong(4, count);
+            stmt.setLong(5, totalAmount);
+
+            int rows = stmt.executeUpdate();
+
+            if (rows > 0) {
+                log.info("🚨 이상거래 저장 ✅ | userId: " + userId + " | 건수: " + count);
+            }
+
+        } catch (SQLException e) {
+            log.error("이상거래 저장 실패 ❌ | " + e.getMessage());
+        }
+    }
+
     public static void close(){
         if(dataSource != null){
             dataSource.close();
             log.info("DB연결 풀 종료");
         }
     }
+
 }
