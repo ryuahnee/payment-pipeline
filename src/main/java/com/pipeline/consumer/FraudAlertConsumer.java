@@ -77,6 +77,7 @@ public class FraudAlertConsumer {
                     DatabaseManager.saveFraudAlert(
                             userId, windowStart, windowEnd, count, totalAmount);
 
+
                 }
                 consumer.commitSync();
             }

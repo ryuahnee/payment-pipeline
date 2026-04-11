@@ -17,18 +17,24 @@ dependencies {
 
     // JSON 직렬화
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.17.0'
-
-    // LocalDateTime JSON 변환
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.0'
 
     // 로깅
     implementation 'org.slf4j:slf4j-simple:2.0.12'
 
-    // PostgreSQL 드라이버
+    // PostgreSQL
     implementation 'org.postgresql:postgresql:42.7.3'
 
     // Connection Pool (DB 연결 효율적으로 관리)
     implementation 'com.zaxxer:HikariCP:5.1.0'
+
+
+    // Spark Core
+    implementation 'org.apache.spark:spark-core_2.13:4.0.0'
+    // Spark SQL
+    implementation 'org.apache.spark:spark-sql_2.13:4.0.0'
+    // Spark Kafka 연동
+    implementation 'org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.0'
 }
 
 test {
